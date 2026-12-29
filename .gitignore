@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# environment
+.venv/
+venv/
+
+# secrets — never commit these
+.env
+*.env
+
+# local data: the vector database (rebuilt by embedder.py)
+qdrant_data/
+
+# cloned third-party repos (they are their own git repos)
+repos/
+
+# run logs
+log.jsonl
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
