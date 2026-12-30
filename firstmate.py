@@ -1,3 +1,19 @@
+"""
+firstmate.py — repo + issue number in, a guide out.
+
+    python firstmate.py owner/repo 123
+    python firstmate.py owner/repo 123 --dry-run    # no LLM call, shows the prompt
+
+Needs:
+    .env with GROQ_API_KEY, GROQ_MODEL, GITHUB_TOKEN
+    a clone at repos/<name>  (git clone --depth 1 https://github.com/<owner>/<name> repos/<name>)
+    qdrant_data/ built by embedder.py
+
+Design rule: the LLM never retypes a command. Setup/test/lint lines are printed
+straight from CONTRIBUTING.md, verbatim, with file:line. The model only writes
+prose about code, and every citation it gives is checked before printing.
+"""
+
 import os
 import sys
 
@@ -90,7 +106,7 @@ def build_prompt(issue, hits):
         "short, and do not claim the fix is certain.\n"
         "- If the snippets do not really match the issue, set confidence to 'low'.\n"
         "- 'reading_order' must be \"path/to/file.py:LINE\" strings from the snippet "
-        'headers. Example: ["mesa/agent.py:108", "mesa/model.py:547"]\n'
+        'headers. Example: ["pkg/module.py:108", "pkg/other.py:547"]\n'
         "- Answer with JSON only:\n"
         '{"meaning": str, '
         '"sources": [{"file": str, "line": int, "name": str, "why": str}], '

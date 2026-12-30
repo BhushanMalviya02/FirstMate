@@ -11,6 +11,16 @@ issues worth trying, and writes the guide for whichever one you pick.
 
 Everything grounded (repo facts, setup commands, code matches) is produced by
 code. Only the prose comes from the model, and its citations are checked.
+
+The file is four sections, in the order you would read it:
+    helpers     paths, slugs, GitHub headers
+    indexing    clone -> chunker -> embed -> qdrant
+    guide       issue + index -> matches -> guidelines -> answer
+    routes      the four things the browser calls:
+                POST /api/load                  start, or reuse an index
+                GET  /api/progress/{slug}       what indexing is doing
+                GET  /api/issues/{owner}/{name} five issues worth trying
+                GET  /api/guide/{owner}/{name}/{number} the guide itself
 """
 
 import os
@@ -29,9 +39,9 @@ from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 from sentence_transformers import SentenceTransformer
 
-from chunker_simple import get_chunks
+from chunker import get_chunks
 from guidelines import extract
-from guide import search
+from guide import MIN_SCORE, search
 from issues import get_issues, keep_or_drop
 
 load_dotenv()
@@ -55,6 +65,26 @@ def headers():
     return h
 
 
+def normalize_repo(text):
+    """Turn whatever was pasted into "owner/name".
+
+    People paste the address bar URL, the clone URL with .git, an SSH remote, or
+    the plain "owner/name". All of those mean the same repository, so accept them
+    all instead of failing with "not found".
+    """
+    s = (text or "").strip()
+    s = s.removeprefix("git@github.com:")
+    s = re.sub(r"^[a-zA-Z]+://", "", s)        # drop https:// or http://
+    s = re.sub(r"^www\.", "", s)
+    s = re.sub(r"^github\.com/", "", s)
+    s = s.split("?")[0].split("#")[0]
+    parts = [part for part in s.strip("/").split("/") if part]
+    if len(parts) < 2:
+        raise HTTPException(400, "paste a repository like owner/name")
+    repo = f"{parts[0]}/{parts[1]}"
+    return repo[:-4] if repo.endswith(".git") else repo
+
+
 def slug_for(repo):
     return SLUGS.sub("__", repo).lower()
 
@@ -65,6 +95,33 @@ def clone_path(slug):
 
 def index_path(slug):
     return Path("qdrant_data") / slug
+
+
+def repo_relative(file_path, slug):
+    """Cut the clone folder off a path, so citations point inside the repo.
+
+    The chunker may hand back "pkg/x.py", "repos/owner__name/pkg/x.py" or an
+    absolute path. Whatever it gives us is stored in the index and printed as a
+    github.com/<repo>/blob/<branch>/<file>#L<line> link, so normalise it here.
+    """
+    p = Path(file_path).as_posix()
+    marker = f"repos/{slug}/"
+    if marker in p:
+        p = p.split(marker, 1)[1]
+    return p.lstrip("/")
+
+
+TEST_DIRS = {"tests", "test", "testing"}
+
+
+def is_test_path(file_path):
+    """True for test code. Tests are never the answer to "where is this bug"."""
+    parts = Path(file_path).parts
+    if not parts:
+        return False
+    if any(part in TEST_DIRS for part in parts):
+        return True
+    return parts[-1].startswith("test_") or parts[-1].endswith("_test.py")
 
 
 def already_indexed(slug):
@@ -141,12 +198,12 @@ def run_index(repo, slug):
             )
 
         set_job(slug, "reading files…")
-        chunks = [
-            c for c in get_chunks(target)
-            if "/tests/" not in Path(c["file"]).as_posix()
-        ]
-        for c in chunks:
-            c["file"] = Path(c["file"]).as_posix()
+        chunks = []
+        for c in get_chunks(target):
+            c["file"] = repo_relative(c["file"], slug)
+            if is_test_path(c["file"]):
+                continue
+            chunks.append(c)
 
         if len(chunks) > MAX_FILES * 20:
             raise RuntimeError("too many chunks to index, pick a smaller repo")
@@ -213,7 +270,7 @@ def build_guide(repo, number):
         "note": None,
     }
 
-    if not hits or hits[0]["score"] < 0.40:
+    if not hits or hits[0]["score"] < MIN_SCORE:
         result["note"] = "no code in this repo matches that issue closely enough"
         client.close()
         return result
@@ -269,7 +326,7 @@ def build_issue_list(repo):
     scored = []
     for issue in kept:
         hits = search(issue["title"], model(), client, limit=3)
-        if hits and hits[0]["score"] >= 0.40:
+        if hits and hits[0]["score"] >= MIN_SCORE:
             scored.append({
                 "number": issue["number"],
                 "title": issue["title"],
@@ -304,20 +361,26 @@ class LoadRequest(BaseModel):
 def load(request: LoadRequest):
     """Start cloning + indexing in the background."""
     repo = request.repo.strip().rstrip("/")
-    repo = re.sub(r"^https?://github\.com/", "", repo).strip("/")
-    if repo.count("/") != 1:
-        raise HTTPException(400, "expected a URL like https://github.com/owner/name")
+    repo = normalize_repo(repo)
     slug = slug_for(repo)
 
     # check the disk first: a cached repo needs no GitHub call and no re-indexing
     if already_indexed(slug):
         set_job(slug, "ready")
-        return {"slug": slug, "cached": True}
+        # A cached repo skips check_repo, but the page still needs the facts
+        # (stars, branch, licence). Best effort: if GitHub is rate-limited the
+        # cached index still opens, just with empty facts.
+        if repo not in FACTS:
+            try:
+                check_repo(repo)
+            except HTTPException:
+                pass
+        return {"slug": slug, "repo": repo, "cached": True}
 
     check_repo(repo)
     set_job(slug, "starting…")
     threading.Thread(target=run_index, args=(repo, slug), daemon=True).start()
-    return {"slug": slug, "cached": False}
+    return {"slug": slug, "repo": repo, "cached": False}
 
 
 @app.get("/api/progress/{slug}")
@@ -332,76 +395,22 @@ def progress(slug: str):
 
 @app.get("/api/issues/{owner}/{name}")
 def issues_route(owner: str, name: str):
-    return build_issue_list(f"{owner}/{name}")
+    try:
+        return build_issue_list(f"{owner}/{name}")
+    except RuntimeError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except requests.HTTPError as exc:
+        # 403 from GitHub is nearly always the anonymous 60/hour limit
+        raise HTTPException(
+            429,
+            "GitHub rate limit reached (60/hour without a token). "
+            "Add GITHUB_TOKEN to .env and restart, or wait an hour.",
+        ) from exc
 
 
 @app.get("/api/guide/{owner}/{name}/{number}")
 def guide_route(owner: str, name: str, number: int):
     return build_guide(f"{owner}/{name}", number)
-
-
-DEMO = {
-    "repo": "mesa/mesa",
-    "branch": "main",
-    "issue": {"number": 5241, "title": "Network.add_cell() silently exceeds network capacity for occupied cells",
-              "labels": ["bug"], "comments": 1},
-    "matches": [
-        {"score": 0.712, "file": "mesa/discrete_space/network.py", "line": 187, "name": "add_cell"},
-        {"score": 0.613, "file": "mesa/discrete_space/network.py", "line": 289, "name": "add_connection"},
-        {"score": 0.601, "file": "mesa/discrete_space/discrete_space.py", "line": 151, "name": "add_connection"},
-        {"score": 0.587, "file": "mesa/discrete_space/cell.py", "line": 184, "name": "add_agent"},
-        {"score": 0.585, "file": "mesa/discrete_space/network.py", "line": 55, "name": "Network"},
-    ],
-    "guidelines": [
-        {"label": "PR rules", "text": "contributors without write access can have one open PR at a time, including drafts, until they have 25 merged PRs.", "file": "CONTRIBUTING.md", "line": 48},
-        {"label": "install", "text": "Install an editable version with developer requirements: pip install -e \".[dev]\".", "file": "CONTRIBUTING.md", "line": 54},
-        {"label": "install", "text": "Install the pre-commit hooks: pip install pre-commit && pre-commit install", "file": "CONTRIBUTING.md", "line": 55},
-        {"label": "test", "text": "Run the tests and check coverage didn't go down: pytest --cov=mesa tests/", "file": "CONTRIBUTING.md", "line": 57},
-    ],
-    "answer": {
-        "meaning": "add_cell gives a cell the network's capacity without checking whether the cell already holds more agents than that. An occupied cell can end up with fewer slots than agents, which nothing downstream expects.",
-        "sources": [
-            {"file": "mesa/discrete_space/network.py", "line": 187, "name": "add_cell",
-             "why": "The capacity is inherited here, and this is the only place it happens."},
-            {"file": "mesa/discrete_space/cell.py", "line": 184, "name": "add_agent",
-             "why": "Shows the capacity guard the codebase already uses when agents are added."},
-        ],
-        "reading_order": ["mesa/discrete_space/network.py:187", "mesa/discrete_space/cell.py:184"],
-        "approach": "Inside the existing `if cell.capacity is None` branch, compare len(cell.agents) with the capacity about to be assigned and raise before assigning it.",
-        "confidence": "medium",
-    },
-    "note": None,
-}
-
-DEMO_ISSUES = {
-    "repo": "mesa/mesa",
-    "facts": {"stars": 4048, "open_issues": 137, "license": "Apache-2.0",
-              "last_commit": "2026-12-30", "branch": "main",
-              "has_contributing": True, "has_ci": True},
-    "total_fetched": 139, "kept": 63, "answerable": 47,
-    "issues": [
-        {"number": 4019, "title": "AgentSet lacks .copy() and .__copy__(), raising AttributeError on documented copy operations",
-         "labels": [], "comments": 8, "score": 0.823, "match": "mesa/agentset.py:1025  __copy__"},
-        {"number": 3445, "title": "`Cell._clear_cache()` globally invalidates neighborhood cache across all cells",
-         "labels": [], "comments": 8, "score": 0.808, "match": "mesa/discrete_space/cell.py:376  _clear_cache"},
-        {"number": 5241, "title": "Network.add_cell() silently exceeds network capacity for occupied cells",
-         "labels": ["bug"], "comments": 1, "score": 0.712, "match": "mesa/discrete_space/network.py:187  add_cell"},
-        {"number": 4162, "title": "Animal.feed() is documented as abstract but is not enforced as an abstract method",
-         "labels": ["bug", "docs"], "comments": 5, "score": 0.661, "match": "mesa/examples/advanced/wolf_sheep/agents.py:51  feed"},
-        {"number": 4689, "title": "MetaAgents: custom step() from mesa_agent_type is silently ignored",
-         "labels": ["bug"], "comments": 1, "score": 0.648, "match": "mesa/experimental/meta_agents/meta_agent.py:224  step"},
-    ],
-}
-
-
-@app.get("/api/demo/issues")
-def demo_issues():
-    return DEMO_ISSUES
-
-
-@app.get("/api/demo/guide")
-def demo_guide():
-    return DEMO
 
 
 @app.get("/", response_class=HTMLResponse)

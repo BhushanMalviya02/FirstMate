@@ -1,3 +1,15 @@
+"""
+issues.py — the issue finder: fetch open issues, drop the useless ones,
+then keep only the ones our code index can actually answer.
+
+Setup:
+  .env needs
+      GITHUB_TOKEN=github_pat_...
+
+Run:
+  python issues.py owner/repo
+"""
+
 import os
 import sys
 
@@ -6,12 +18,13 @@ from dotenv import load_dotenv
 from qdrant_client import QdrantClient
 from sentence_transformers import SentenceTransformer
 
-from guide import search       
+from guide import search          # reuse the retriever we already built
 
 load_dotenv()
 
 API = "https://api.github.com"
 
+# ---- filters: what we refuse to show ----
 SKIP_LABELS = {
     "needs design", "design", "discussion", "rfc", "epic",
     "blocked", "question", "wontfix", "duplicate",
@@ -23,6 +36,7 @@ SKIP_TITLE_STARTS = (
 MAX_COMMENTS = 10
 MIN_BODY_CHARS = 100
 
+# ---- the gate: an issue with no retrievable code is a dead end ----
 GATE_SCORE = 0.40
 HOW_MANY = 5
 
@@ -49,11 +63,9 @@ def get_issues(repo, max_issues=200):
             timeout=20,
         )
         if response.status_code == 401:
-            print("401 — token rejected. Check GITHUB_TOKEN in .env")
-            break
+            raise RuntimeError("GitHub rejected GITHUB_TOKEN - check .env")
         if response.status_code == 404:
-            print(f"404 — repo '{repo}' not found (or private)")
-            break
+            raise RuntimeError(f"repo '{repo}' not found (or private)")
         response.raise_for_status()
 
         batch = response.json()

@@ -366,7 +366,7 @@
   <div class="about-links">
     <a href="https://github.com/BhushanMalviya02" target="_blank" rel="noopener">github <span>↗</span></a>
     <a href="https://www.linkedin.com/in/bhushanmalviya1705" target="_blank" rel="noopener">linkedin <span>↗</span></a>
-    <a href="/cdn-cgi/l/email-protection#c3a1abb6b0aba2adaea2afb5aabaa2f3f183a4aea2aaafeda0acae">email <span>↗</span></a>
+    <a href="/cdn-cgi/l/email-protection#16747e63657e77787b777a607f6f77262456717b777f7a3875797b">email <span>↗</span></a>
   </div>
 </div>
 
@@ -389,14 +389,12 @@ function gh(repo, branch, file, line) {
 
 let currentRepo = "";
 let currentBranch = "main";
-let demo = new URLSearchParams(location.search).has("demo");
 
 /* ══ start ═════════════════════════════════════════════════ */
 async function start(rawInput) {
   const raw = (rawInput || $("repo").value).trim();
   if (!raw) return;
-  currentRepo = raw.replace(/^https?:\/\/github\.com\//, "").replace(/\/$/, "");
-  if (demo) { showIssues(); return; }
+  currentRepo = raw;   // the server cleans this up: URL, .git, trailing slash
 
   $("go").disabled = true;
   $("start-error").classList.add("hide");
@@ -408,6 +406,7 @@ async function start(rawInput) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "Something went wrong.");
 
+    currentRepo = data.repo || currentRepo;   // https://github.com/owner/name(.git) -> owner/name
     $("work-repo").textContent = currentRepo;
     $("work-title").textContent = data.cached ? "Already indexed" : "Reading the repository";
     $("work-caption").textContent = data.cached
@@ -476,19 +475,18 @@ async function showIssues() {
   $("issues-explain").textContent = "";
   $("issues-note").classList.add("hide");
 
-  let data;
-  if (demo) {
-    data = await (await fetch("/api/demo/issues")).json();
-  } else {
-    const [owner, name] = currentRepo.split("/");
-    const res = await fetch(`/api/issues/${owner}/${name}`);
-    data = await res.json();
-    if (!res.ok) {
-      $("issues-heading").textContent = "Couldn't read the issues";
-      $("issues-note").textContent = data.detail || "GitHub did not answer.";
-      $("issues-note").classList.remove("hide");
-      return;
-    }
+  const [owner, name] = currentRepo.split("/");
+  const res = await fetch(`/api/issues/${owner}/${name}`);
+  const data = await res.json();
+  if (!res.ok) {
+    $("issues-eyebrow").textContent = "Not loaded";
+    $("issues-heading").textContent = "Couldn't read the issues";
+    $("repo-strip").textContent = "";
+    $("issues-explain").textContent = "";
+    $("issue-list").innerHTML = "";
+    $("issues-note").textContent = data.detail || "GitHub did not answer.";
+    $("issues-note").classList.remove("hide");
+    return;
   }
 
   currentRepo = data.repo || currentRepo;
@@ -543,18 +541,13 @@ async function showGuide(number) {
   $("guide-body").innerHTML = "";
   $("guide-toc").innerHTML = "";
 
-  let data;
-  if (demo) {
-    data = await (await fetch("/api/demo/guide")).json();
-  } else {
-    const [owner, name] = currentRepo.split("/");
-    const res = await fetch(`/api/guide/${owner}/${name}/${number}`);
-    data = await res.json();
-    if (!res.ok) {
-      $("guide-title").textContent = "Couldn't build that guide";
-      $("guide-body").innerHTML = `<p class="error">${esc(data.detail || "Unknown error")}</p>`;
-      return;
-    }
+  const [owner, name] = currentRepo.split("/");
+  const res = await fetch(`/api/guide/${owner}/${name}/${number}`);
+  const data = await res.json();
+  if (!res.ok) {
+    $("guide-title").textContent = "Couldn't build that guide";
+    $("guide-body").innerHTML = `<p class="error">${esc(data.detail || "Unknown error")}</p>`;
+    return;
   }
 
   const repo = data.repo || currentRepo;
@@ -672,7 +665,7 @@ function wireCopy() {
 /* ══ wiring ════════════════════════════════════════════════ */
 $("go").onclick = () => start();
 $("repo").onkeydown = (e) => { if (e.key === "Enter") start(); };
-$("issues-back").onclick = () => { demo = false; show("start"); $("repo").value = ""; };
+$("issues-back").onclick = () => { show("start"); $("repo").value = ""; };
 $("guide-back").onclick = () => showIssues();
 
 const pill = $("about-pill");
@@ -687,7 +680,6 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") setAbout(false); });
 
-if (demo) { currentRepo = "mesa/mesa"; showIssues(); }
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a72201bb4c0b1699',t:'MTc5ODY0Mzc5OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a72201bb4c0b1699',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a72256033b821494',t:'MTc5ODY0NzI1MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a72256033b821494',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>

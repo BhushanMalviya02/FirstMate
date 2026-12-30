@@ -32,7 +32,7 @@ def get_chunks(folder):
 if __name__ == "__main__":
     
 
-    chunks = get_chunks("repos/mesa")
+    chunks = get_chunks("repos")
 
     print("total chunks:",len(chunks))
     # print(chunks[100])

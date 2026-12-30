@@ -5,7 +5,7 @@ from sentence_transformers import SentenceTransformer
 
 from chunker import get_chunks
 
-chunks = [c for c in get_chunks("repos/mesa") if "/tests/" not in c["file"]]
+chunks = [c for c in get_chunks("repos") if "/tests/" not in c["file"]]
 
 print("chunks:",len(chunks))
 
