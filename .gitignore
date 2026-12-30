@@ -24,3 +24,11 @@ log.jsonl
 .idea/
 .DS_Store
 Thumbs.db
+qdrant_data/
+repos/
+.env
+__pycache__/
+qdrant_data/
+repos/
+.env
+__pycache__/
