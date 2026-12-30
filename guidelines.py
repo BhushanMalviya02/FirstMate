@@ -56,7 +56,7 @@ def extract(folder):
                     hits.append({
                         "kind": "command", "label": label,
                         "file": path.as_posix(), "line": number,
-                        "text": stripped[:160],
+                        "text": stripped[:300],
                     })
                     break
 
@@ -65,7 +65,7 @@ def extract(folder):
                     hits.append({
                         "kind": "rule", "label": label,
                         "file": path.as_posix(), "line": number,
-                        "text": stripped[:160],
+                        "text": stripped[:300],
                     })
                     break
 
