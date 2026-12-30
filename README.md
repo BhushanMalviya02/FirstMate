@@ -70,6 +70,10 @@ Two real runs, two different codebases, no changes between them.
 
 The shape is the point: most issues are thrown away before anything is generated, so you see five, not a hundred and thirty-nine.
 
+
+<img width="1901" height="1031" alt="image" src="https://github.com/user-attachments/assets/fdbd5437-d901-4d06-8ac6-844a888a18c1" />
+
+
 ## Files
 
 - `app.py` — FastAPI backend: clone, index, issues, guide. Serves `index.html`.
