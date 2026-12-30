@@ -6,6 +6,12 @@ It exists for one moment: you want to contribute to open source, you open a proj
 
 repository → five issues → pick one → cited guide → you start
 
+
+<img width="1916" height="1031" alt="image" src="https://github.com/user-attachments/assets/3cf1f643-7285-4fc9-a89c-c197bba5dce1" />
+<img width="1897" height="1027" alt="image" src="https://github.com/user-attachments/assets/a6084122-d5a8-47cf-87f7-0d2790c8879b" />
+<img width="1897" height="1032" alt="image" src="https://github.com/user-attachments/assets/47099487-1e75-4e38-998a-54b439d4b597" />
+
+
 ## What it does
 
 1. **Finds the issues worth trying.** Pulls the open issues, drops the ones nobody should start with (pull requests, already assigned, long arguments), then keeps only the ones it can find matching code for.
@@ -69,9 +75,6 @@ Two real runs, two different codebases, no changes between them.
 **A simulation framework:** 1,617 functions and classes indexed in about 170 seconds. Of 139 open issues, 63 survived, 47 had matching code, and 5 were shown. Best match 0.712.
 
 The shape is the point: most issues are thrown away before anything is generated, so you see five, not a hundred and thirty-nine.
-
-
-<img width="1901" height="1031" alt="image" src="https://github.com/user-attachments/assets/fdbd5437-d901-4d06-8ac6-844a888a18c1" />
 
 
 ## Files
