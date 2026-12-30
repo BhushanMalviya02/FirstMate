@@ -8,5 +8,6 @@ dependencies = [
     "pydantic>=2.14.4",
     "python-dotenv>=1.2.5",
     "qdrant-client>=1.21.0",
+    "requests>=2.34.2",
     "sentence-transformers>=6.3.0",
 ]
