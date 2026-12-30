@@ -32,7 +32,7 @@ If the best code match scores below **0.40**, it says "no code in this repo matc
 
 ## Running it
 
-Needs uv and Python 3.11 or newer.
+Needs uv and Python 3.14 or newer.
 
 ```
 git clone https://github.com/BhushanMalviya02/FirstMate
